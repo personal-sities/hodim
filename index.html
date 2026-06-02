@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <title>QR Davomat</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding-top: 70px;
+      background: #f5f7fb;
+    }
+
+    .box {
+      background: white;
+      max-width: 600px;
+      margin: auto;
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+    }
+
+    input {
+      font-size: 28px;
+      padding: 15px;
+      width: 90%;
+      text-align: center;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 12px 20px;
+      font-size: 18px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    #status {
+      margin-top: 25px;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .small {
+      font-size: 14px;
+      color: #777;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>QR Davomat</h1>
+    <p>QR skanerni ishlating. Kod avtomatik yuboriladi.</p>
+
+    <input id="qrInput" autofocus autocomplete="off" />
+
+    <br />
+
+    <button onclick="changeSecret()">Scanner parolni o‘zgartirish</button>
+
+    <div id="status"></div>
+
+    <div class="small">
+      Qurilma: <span id="deviceNameText"></span>
+    </div>
+  </div>
+
+  <script>
+    const FUNCTION_URL = "https://zksosxtmpsqgndcvuznq.supabase.co/functions/v1/scan-qr";
+    const DEVICE_NAME = "Asosiy kirish skaneri";
+
+    const input = document.getElementById("qrInput");
+    const statusBox = document.getElementById("status");
+    const deviceNameText = document.getElementById("deviceNameText");
+
+    deviceNameText.innerText = DEVICE_NAME;
+
+    function getScannerSecret() {
+      let secret = localStorage.getItem("scanner_secret");
+
+      if (!secret) {
+        secret = prompt("Scanner parolni kiriting:");
+        if (secret) {
+          localStorage.setItem("scanner_secret", secret);
+        }
+      }
+
+      return secret;
+    }
+
+    function changeSecret() {
+      const secret = prompt("Yangi scanner parolni kiriting:");
+      if (secret) {
+        localStorage.setItem("scanner_secret", secret);
+        alert("Scanner parol saqlandi");
+        input.focus();
+      }
+    }
+
+    function setStatus(text, type) {
+      statusBox.innerText = text;
+
+      if (type === "success") {
+        statusBox.style.color = "green";
+      } else if (type === "error") {
+        statusBox.style.color = "red";
+      } else {
+        statusBox.style.color = "#333";
+      }
+    }
+
+    input.focus();
+
+    document.body.addEventListener("click", () => input.focus());
+
+    input.addEventListener("keydown", async (e) => {
+      if (e.key !== "Enter") return;
+
+      const qrToken = input.value.trim();
+      input.value = "";
+
+      if (!qrToken) return;
+
+      const scannerSecret = getScannerSecret();
+
+      if (!scannerSecret) {
+        setStatus("❌ Scanner parol kiritilmadi", "error");
+        return;
+      }
+
+      setStatus("Yuborilyapti...", "loading");
+
+      try {
+        const response = await fetch(FUNCTION_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-scanner-secret": scannerSecret
+          },
+          body: JSON.stringify({
+            qr_token: qrToken,
+            device_name: DEVICE_NAME
+          })
+        });
+
+        const data = await response.json();
+
+        if (data.ok) {
+          setStatus("✅ Qabul qilindi: " + data.employee, "success");
+        } else {
+          setStatus("❌ " + data.message, "error");
+        }
+      } catch (error) {
+        setStatus("❌ Server bilan aloqa bo‘lmadi", "error");
+      }
+
+      setTimeout(() => {
+        setStatus("", "loading");
+        input.focus();
+      }, 3000);
+    });
+  </script>
+</body>
+</html>
